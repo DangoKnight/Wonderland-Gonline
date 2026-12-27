@@ -22,7 +22,7 @@ func (s *Server) completeNativeQuest(ctx context.Context, c *Session, es *eventS
 	next, err := s.Store.MutateOwnedCharacter(ctx, store.CharacterRef{Account: c.account.ID, ID: c.character.ID}, func(current *game.Character) error {
 		companionChanges, skillPackets = nil, nil
 		leveled = false
-		if c.event != es || current.Map != es.mapID || s.World.FindBranch(current, c.view, es.mapID, es.ev, world.TriggerEntry, 0, 0, -1) != es.branch {
+		if c.event != es || current.Map != es.mapID || !s.World.BranchHolds(current, c.view, es.mapID, es.ev, es.branch) {
 			return errQuestCompletionUnavailable
 		}
 		for _, mark := range plan.Marks {

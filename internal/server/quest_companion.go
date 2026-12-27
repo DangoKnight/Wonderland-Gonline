@@ -25,7 +25,7 @@ func (s *Server) changeQuestCompanion(ctx context.Context, c *Session, es *event
 	before := c.character.Clone()
 	var pet game.Pet
 	next, err := s.Store.MutateOwnedCharacter(ctx, store.CharacterRef{Account: c.account.ID, ID: before.ID}, func(current *game.Character) error {
-		if c.event != es || current.Map != es.mapID || s.World.FindBranch(current, c.view, es.mapID, es.ev, world.TriggerEntry, 0, 0, -1) != es.branch || !s.canChangeQuestCompanion(current, plan) {
+		if c.event != es || current.Map != es.mapID || !s.World.BranchHolds(current, c.view, es.mapID, es.ev, es.branch) || !s.canChangeQuestCompanion(current, plan) {
 			return errQuestCompletionUnavailable
 		}
 		if a, b := current.Quests[plan.Mark], before.Quests[plan.Mark]; a.State != b.State || a.Step != b.Step {
