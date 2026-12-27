@@ -224,3 +224,38 @@ func TestInstalledWikiQuestContracts(t *testing.T) {
 		t.Fatal("incomplete installed quest profile", counts)
 	}
 }
+
+// The Bellman's riddle (map 11003, event 9): each correct answer branch
+// only advances the quest, so the event continues at the next entry branch
+// after it, which completes the quest. An earlier entry branch also matches the
+// in-progress quest, so re-selecting from the first branch picks the wrong one
+// and used to reject the reward and drop the connection.
+func TestNativeQuestCompletionAfterChoiceTransition(t *testing.T) {
+	s, c, _ := eventFixture(t)
+	s.Assets.Marks[13000] = 0
+	code := byte(1)
+	s.Assets.Story.Rules = append(s.Assets.Story.Rules, assets.StoryRule{ID: "transition_completion", Kind: assets.StoryQuestCompletion, Scope: assets.StoryScope{Maps: []uint16{10017}, Events: []uint16{91}, Branches: []byte{3}}, Mark: 13000, Pattern: assets.StoryPattern{Code: &code}})
+	s.World = world.New(s.Assets)
+	ev := assets.Event{ClickID: 91, Branches: []assets.Branch{
+		{Index: 1, Condition: evCond(5, 13000, 1, 1, 2, 0), Operations: []assets.Operation{evOp(1, 2, 5, 6, 78, 0)}},  // in progress: NPC question 78
+		{Index: 2, Condition: evCond(7, 78, 31, 0, 0, 0), Operations: []assets.Operation{evOp(1, 5, 13000, 1, 1, 1)}}, // right answer: step +1
+		{Index: 3, Condition: evCond(5, 13000, 1, 1, 5, 3), Operations: []assets.Operation{evOp(1, 1, 1, 2, 0, 25), evOp(2, 5, 13000, 2, 1, 0)}},
+	}}
+	next := c.character.Clone()
+	next.Quests[13000] = game.Quest{ID: 13000, State: game.InProgress, Step: 2}
+	if err := s.commit(context.Background(), c, next); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.startEvent(context.Background(), c, 5, &ev, 0, false); err != nil {
+		t.Fatal(err)
+	}
+	if c.event == nil || c.event.onChoice == nil {
+		t.Fatal("question not asked")
+	}
+	if err := c.event.onChoice(31); err != nil {
+		t.Fatal("completion after the answer rejected:", err)
+	}
+	if c.character.Gold != next.Gold+25 || c.character.Quests[13000].State != game.Completed {
+		t.Fatal("completion after the answer not delivered", c.character.Gold, c.character.Quests[13000])
+	}
+}

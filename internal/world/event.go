@@ -222,6 +222,36 @@ func (w *World) FindBranchAt(c *game.Character, v *View, mapID uint16, ev *asset
 	return -1
 }
 
+// BranchHolds reports whether an already selected branch still applies to c.
+// It re-checks the branch's own entry condition and its condition-only guard
+// rows. Battle, choice and minigame callbacks were selected by an outcome that
+// is already decided, so only their guard rows are re-checked; FindBranch with
+// TriggerEntry never selects them, nor a branch chosen after an exclusion.
+func (w *World) BranchHolds(c *game.Character, v *View, mapID uint16, ev *assets.Event, branch int) bool {
+	if branch < 0 || branch >= len(ev.Branches) {
+		return false
+	}
+	if _, blocked := w.StoryFirst(assets.StoryBlock, c, v, StoryContext{Map: mapID, Event: ev.ClickID}); blocked {
+		return false
+	}
+	now := time.Now()
+	br := ev.Branches[branch]
+	cond := DecodeCond(br.Condition)
+	if !cond.Callback() && !w.conditionAt(c, v, mapID, ev, br.Condition, now) {
+		return false
+	}
+	extra := cond.ExtraConditions()
+	if branch+extra >= len(ev.Branches) {
+		return false
+	}
+	for j := branch + 1; j <= branch+extra; j++ {
+		if len(ev.Branches[j].Operations) > 0 || !w.conditionAt(c, v, mapID, ev, ev.Branches[j].Condition, now) {
+			return false
+		}
+	}
+	return true
+}
+
 // Speech reports whether an action is a dialogue line the client acknowledges.
 func (o Op) PlayerSpeech() bool {
 	return o.Code == ActionPlayer && o.D1 == PlayerActionSpeech && o.TalkID() >= MinDialogueID
